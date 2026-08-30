@@ -1,0 +1,6 @@
+{
+  "name": "Словарные Слова",
+  "description": "Интервальное повторение словарных слов русского языка по алгоритму FSRS с побуквенным клавиатурным вводом без Т9, учетом стабильности памяти и штрафами за просрочку",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
