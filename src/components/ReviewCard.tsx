@@ -197,7 +197,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
   return (
     <div
       id="review-card"
-      className={`w-full max-w-2xl mx-auto flex flex-col gap-4 rounded-3xl p-5 sm:p-7 shadow-xl transition-all border ${
+      className={`w-full max-w-2xl mx-auto flex flex-col gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 shadow-xl transition-all border ${
         isDark
           ? 'bg-neutral-900 border-neutral-800 text-neutral-100 shadow-neutral-950/80'
           : 'bg-white border-slate-200/80 text-slate-900 shadow-slate-100/80'
@@ -210,9 +210,9 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           isDark ? 'text-neutral-400' : 'text-slate-400'
         }`}
       >
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <span
-            className={`font-semibold px-2.5 py-1 rounded-full ${
+            className={`font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] sm:text-xs ${
               isDark ? 'text-neutral-300 bg-neutral-800' : 'text-slate-600 bg-slate-100'
             }`}
           >
@@ -220,7 +220,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           </span>
           {card.state === 'new' && (
             <span
-              className={`font-medium px-2 py-0.5 rounded-full border ${
+              className={`font-medium px-2 py-0.5 rounded-full border text-[10px] sm:text-xs ${
                 isDark
                   ? 'bg-emerald-950/40 text-emerald-300 border-emerald-900/60'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -231,7 +231,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           )}
           {card.state === 'learning' && (
             <span
-              className={`font-medium px-2 py-0.5 rounded-full border ${
+              className={`font-medium px-2 py-0.5 rounded-full border text-[10px] sm:text-xs ${
                 isDark
                   ? 'bg-amber-950/40 text-amber-300 border-amber-900/60'
                   : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -242,7 +242,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           )}
           {card.state === 'review' && (
             <span
-              className={`font-medium px-2 py-0.5 rounded-full border ${
+              className={`font-medium px-2 py-0.5 rounded-full border text-[10px] sm:text-xs ${
                 isDark
                   ? 'bg-indigo-950/40 text-indigo-300 border-indigo-900/60'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200'
@@ -253,7 +253,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           )}
           {card.state === 'graduated' && (
             <span
-              className={`font-medium px-2 py-0.5 rounded-full border ${
+              className={`font-medium px-2 py-0.5 rounded-full border text-[10px] sm:text-xs ${
                 isDark
                   ? 'bg-emerald-950/40 text-emerald-300 border-emerald-900/60'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -266,14 +266,14 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           {/* Overdue check */}
           {card.state !== 'new' && card.dueDate && new Date(card.dueDate) < new Date() && (
             <span
-              className={`font-semibold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+              className={`font-semibold px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] sm:text-xs ${
                 isDark
                   ? 'bg-rose-950/40 text-rose-300 border-rose-900/60'
                   : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}
             >
               <AlertCircle className="w-3 h-3 text-rose-500" />
-              <span>Просрочено (перенос)</span>
+              <span>Просрочено</span>
             </span>
           )}
         </div>
@@ -281,7 +281,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
         {/* FSRS Metrics preview pill */}
         {card.stability > 0 && (
           <div
-            className={`flex items-center gap-2 text-[11px] font-mono px-2 py-0.5 rounded-xl border ${
+            className={`hidden sm:flex items-center gap-2 text-[11px] font-mono px-2 py-0.5 rounded-xl border ${
               isDark
                 ? 'text-neutral-400 bg-neutral-800/80 border-neutral-700'
                 : 'text-slate-500 bg-slate-50 border-slate-200'
@@ -297,78 +297,81 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
         )}
       </div>
 
-      {/* Primary Audio Prompt Stage */}
+      {/* Primary Audio Prompt Stage (Compact on mobile) */}
       <div
         id="audio-stage"
-        className={`flex flex-col items-center justify-center py-4 rounded-2xl border p-4 transition-colors ${
+        className={`flex flex-col items-center justify-center py-2 sm:py-4 rounded-xl sm:rounded-2xl border p-3 sm:p-4 transition-colors ${
           isDark
             ? 'bg-gradient-to-b from-neutral-850 to-neutral-900 border-neutral-800'
             : 'bg-gradient-to-b from-slate-50 to-indigo-50/30 border-slate-100'
         }`}
       >
         <p
-          className={`text-xs font-semibold uppercase tracking-wider mb-3 ${
+          className={`text-[11px] sm:text-xs font-semibold uppercase tracking-wider mb-2 sm:mb-3 ${
             isDark ? 'text-indigo-400' : 'text-indigo-900/60'
           }`}
         >
-          Послушайте произношение слова:
+          Послушайте произношение:
         </p>
 
         {/* Audio Playback Button */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             id="play-audio-main-btn"
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => handlePlayAudio(settings.speechRate)}
             disabled={isPlayingAudio}
-            className={`group relative flex items-center justify-center w-20 h-20 rounded-full transition-all duration-300 cursor-pointer ${
+            className={`group relative flex items-center justify-center w-14 h-14 sm:w-20 sm:h-20 rounded-full transition-all duration-300 cursor-pointer ${
               isPlayingAudio
-                ? 'bg-indigo-600 text-white scale-105 shadow-xl shadow-indigo-500/30 ring-8 ring-indigo-500/20'
+                ? 'bg-indigo-600 text-white scale-105 shadow-xl shadow-indigo-500/30 ring-6 sm:ring-8 ring-indigo-500/20'
                 : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:scale-105 shadow-lg shadow-indigo-500/25 active:scale-95'
             }`}
             title="Воспроизвести слово голосом"
           >
-            <Volume2 className={`w-9 h-9 ${isPlayingAudio ? 'animate-pulse' : ''}`} />
+            <Volume2 className={`w-7 h-7 sm:w-9 sm:h-9 ${isPlayingAudio ? 'animate-pulse' : ''}`} />
           </button>
 
           {/* Slow speed replay button */}
           <button
             id="play-audio-slow-btn"
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => handlePlayAudio(0.7)}
             disabled={isPlayingAudio}
-            className={`flex flex-col items-center justify-center w-12 h-12 rounded-2xl border active:scale-95 transition-all shadow-xs cursor-pointer ${
+            className={`flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl border active:scale-95 transition-all shadow-xs cursor-pointer ${
               isDark
                 ? 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:bg-neutral-750 hover:text-indigo-400'
                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-indigo-600'
             }`}
             title="Произнести медленно (0.7x)"
           >
-            <Volume2 className="w-4 h-4" />
-            <span className="text-[10px] font-bold mt-0.5">0.7x</span>
+            <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span className="text-[9px] sm:text-[10px] font-bold mt-0.5">0.7x</span>
           </button>
         </div>
 
         {/* Context / Meaning Hint */}
         {word.definition && (
-          <div className="mt-3">
+          <div className="mt-2 sm:mt-3">
             {!showHint ? (
               <button
                 id="toggle-hint-btn"
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setShowHint(true)}
-                className={`flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer ${
                   isDark
                     ? 'text-indigo-400 hover:text-indigo-300'
                     : 'text-indigo-600 hover:text-indigo-800'
                 }`}
               >
-                <Lightbulb className="w-3.5 h-3.5" />
+                <Lightbulb className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span>Показать подсказку значения</span>
               </button>
             ) : (
               <div
-                className={`border rounded-xl p-2.5 text-xs text-center max-w-md animate-in fade-in ${
+                className={`border rounded-xl p-2 sm:p-2.5 text-[11px] sm:text-xs text-center max-w-md animate-in fade-in ${
                   isDark
                     ? 'bg-indigo-950/40 border-indigo-900/60 text-indigo-200'
                     : 'bg-indigo-50/80 border-indigo-100 text-indigo-950'
@@ -378,7 +381,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                 <p className={isDark ? 'text-neutral-300' : 'text-slate-700'}>{word.definition}</p>
                 {word.example && (
                   <p
-                    className={`italic mt-1 font-serif text-[13px] ${
+                    className={`italic mt-1 font-serif text-xs sm:text-[13px] ${
                       isDark ? 'text-indigo-300/80' : 'text-indigo-900/80'
                     }`}
                   >
@@ -393,7 +396,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
 
       {/* Input Stage: Dynamic Letter-by-Letter Boxes */}
       {!checkResult && (
-        <div id="writing-input-stage" className="flex flex-col gap-3">
+        <div id="writing-input-stage" className="flex flex-col gap-2.5 sm:gap-3">
           <KeyboardInputBox
             wordLength={word.word.length}
             value={keyboardInput}
@@ -407,9 +410,10 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           <button
             id="check-spelling-btn"
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleCheck}
             disabled={isChecking || keyboardInput.trim().length === 0}
-            className={`w-full py-3.5 px-6 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition-all shadow-md active:scale-98 ${
+            className={`w-full py-3 sm:py-3.5 px-4 sm:px-6 rounded-xl sm:rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-md active:scale-98 ${
               keyboardInput.trim().length > 0
                 ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/25 cursor-pointer'
                 : isDark
@@ -417,7 +421,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                 : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
             }`}
           >
-            <CheckCircle2 className="w-5 h-5" />
+            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
             <span>Проверить написание (Enter)</span>
           </button>
         </div>

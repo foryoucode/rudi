@@ -212,13 +212,13 @@ export default function App() {
           : 'bg-slate-50 text-slate-900 selection:bg-indigo-100'
       }`}
     >
-      {/* Top Navbar */}
+      {/* Top Navbar (Static, does not follow scroll on mobile) */}
       <header
         id="app-header"
-        className={`sticky top-0 z-40 backdrop-blur-md px-4 sm:px-8 py-3.5 transition-colors border-b ${
+        className={`relative z-10 px-3.5 sm:px-8 py-3 transition-colors border-b ${
           isDark
-            ? 'bg-neutral-950/85 border-neutral-800/80'
-            : 'bg-white/90 border-slate-200/80'
+            ? 'bg-neutral-950 border-neutral-800'
+            : 'bg-white border-slate-200'
         }`}
       >
         <div className="max-w-4xl mx-auto flex items-center justify-between">

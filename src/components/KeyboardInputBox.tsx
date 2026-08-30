@@ -166,16 +166,23 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
             : 'bg-gradient-to-b from-slate-50/90 to-slate-100/80 border-slate-200'
         }`}
       >
-        {/* Real Native Input Surface covering the whole container for reliable clicks & mobile keyboard */}
+        {/* Real Native Input Surface covering the whole container with T9/prediction disabled */}
         <input
           ref={inputRef}
           id="spelling-native-input"
-          type="text"
+          type="password"
           inputMode="text"
-          autoComplete="off"
+          autoComplete="new-password"
           autoCorrect="off"
-          autoCapitalize="off"
+          autoCapitalize="none"
           spellCheck={false}
+          name="quiz_word_token"
+          data-lpignore="true"
+          data-form-type="other"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          data-protonpass-ignore="true"
+          aria-autocomplete="none"
           value={value}
           disabled={disabled}
           onChange={handleInputChange}
@@ -186,15 +193,15 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
         />
 
         {/* Visual Letter Tiles - dynamically grows with each typed letter */}
-        <div className="flex items-center justify-center flex-wrap gap-1.5 sm:gap-2.5 z-0 pointer-events-none">
+        <div className="flex items-center justify-center flex-wrap gap-1 sm:gap-2.5 z-0 pointer-events-none">
           {Array.from({ length: displayTilesCount }).map((_, idx) => {
             const char = letters[idx];
             const isNextPending = idx === letters.length;
 
             return (
-              <div key={idx} className="flex flex-col items-center gap-1">
+              <div key={idx} className="flex flex-col items-center gap-0.5 sm:gap-1">
                 <div
-                  className={`w-9 h-12 sm:w-12 sm:h-16 flex items-center justify-center font-mono font-bold text-xl sm:text-3xl rounded-xl sm:rounded-2xl transition-all ${
+                  className={`w-8 h-10 sm:w-12 sm:h-16 flex items-center justify-center font-mono font-bold text-lg sm:text-3xl rounded-lg sm:rounded-2xl transition-all ${
                     char
                       ? isDark
                         ? 'bg-neutral-900 border-2 border-indigo-500 text-white shadow-md'
@@ -211,11 +218,11 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
                   {char ? (
                     <span className="animate-in zoom-in-75 duration-100">{char}</span>
                   ) : isNextPending ? (
-                    <span className="w-1.5 sm:w-2 h-5 sm:h-7 bg-indigo-500 rounded-full animate-pulse opacity-80" />
+                    <span className="w-1.5 sm:w-2 h-4 sm:h-7 bg-indigo-500 rounded-full animate-pulse opacity-80" />
                   ) : null}
                 </div>
                 <span
-                  className={`text-[9px] sm:text-[10px] font-semibold font-mono ${
+                  className={`text-[8px] sm:text-[10px] font-semibold font-mono ${
                     isDark ? 'text-neutral-500' : 'text-slate-400'
                   }`}
                 >
@@ -235,7 +242,7 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
       >
         <div className="flex items-center gap-2">
           <span
-            className={`font-medium px-2.5 py-1 rounded-lg border ${
+            className={`font-medium px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border text-[11px] sm:text-xs ${
               isDark
                 ? 'text-neutral-300 bg-neutral-900 border-neutral-800'
                 : 'text-slate-700 bg-slate-100 border-slate-200'
@@ -248,15 +255,16 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
           {value.length > 0 && (
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleRemoveLastChar}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors text-xs font-medium cursor-pointer ${
+              className={`flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg transition-colors text-[11px] sm:text-xs font-medium cursor-pointer ${
                 isDark
                   ? 'text-neutral-300 hover:text-white bg-neutral-850 hover:bg-neutral-800 border border-neutral-750'
                   : 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200'
               }`}
               title="Стереть последнюю букву (Backspace)"
             >
-              <Delete className="w-3.5 h-3.5" />
+              <Delete className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>Стереть</span>
             </button>
           )}
@@ -264,15 +272,16 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
           {value.length > 1 && (
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleClear}
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg transition-colors text-xs font-medium cursor-pointer ${
+              className={`flex items-center gap-1 px-2 py-0.5 rounded-lg transition-colors text-[11px] sm:text-xs font-medium cursor-pointer ${
                 isDark
                   ? 'text-neutral-500 hover:text-rose-400 hover:bg-rose-950/30'
                   : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
               }`}
               title="Очистить всё поле"
             >
-              <Eraser className="w-3.5 h-3.5" />
+              <Eraser className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>Очистить</span>
             </button>
           )}
@@ -282,6 +291,7 @@ export const KeyboardInputBox: React.FC<KeyboardInputProps> = ({
           {/* Toggle Virtual On-screen Keyboard */}
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
               e.stopPropagation();
               setShowVirtualKeyboard((prev) => !prev);
