@@ -1,4 +1,5 @@
 // Audio synthesis and playback utility for Russian vocabulary words
+// Supports Samsung Text-to-Speech (Samsung TTS), Google TTS, and browser Web Speech API
 
 let audioCtx: AudioContext | null = null;
 
@@ -23,11 +24,90 @@ export const SAMPLE_PHRASES = [
 // Cancel any active speech synthesis
 export function stopSpeaking(): void {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    try {
+      window.speechSynthesis.cancel();
+    } catch (e) {}
   }
 }
 
-// Speak using Web Speech API (speechSynthesis) with Russian voice selection
+// Helper to check if a voice belongs to Samsung TTS engine
+export function isSamsungVoice(voice: SpeechSynthesisVoice): boolean {
+  if (!voice) return false;
+  const name = (voice.name || '').toLowerCase();
+  const uri = (voice.voiceURI || '').toLowerCase();
+  return (
+    name.includes('samsung') ||
+    uri.includes('samsung') ||
+    uri.includes('smt') ||
+    uri.includes('com.samsung') ||
+    uri.includes('sfg') ||
+    uri.includes('dfg') ||
+    name.includes('bixby') ||
+    name.includes('sm-t')
+  );
+}
+
+// Voice engine categorizer for clear badges
+export function getVoiceEngineInfo(voice: SpeechSynthesisVoice): {
+  engine: 'samsung' | 'google' | 'apple' | 'microsoft' | 'yandex' | 'system';
+  label: string;
+  badgeColor: string;
+} {
+  if (!voice) {
+    return { engine: 'system', label: 'Системный', badgeColor: 'bg-slate-500/15 text-slate-400' };
+  }
+
+  const name = (voice.name || '').toLowerCase();
+  const uri = (voice.voiceURI || '').toLowerCase();
+
+  if (isSamsungVoice(voice)) {
+    return {
+      engine: 'samsung',
+      label: 'Samsung TTS',
+      badgeColor: 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
+    };
+  }
+
+  if (name.includes('google') || uri.includes('google')) {
+    return {
+      engine: 'google',
+      label: 'Google TTS',
+      badgeColor: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30',
+    };
+  }
+
+  if (name.includes('yandex') || uri.includes('yandex') || name.includes('alisa') || name.includes('алиса')) {
+    return {
+      engine: 'yandex',
+      label: 'Yandex TTS',
+      badgeColor: 'bg-amber-500/20 text-amber-400 border border-amber-500/30',
+    };
+  }
+
+  if (name.includes('siri') || name.includes('apple') || name.includes('milena') || name.includes('yuri')) {
+    return {
+      engine: 'apple',
+      label: 'Apple Voice',
+      badgeColor: 'bg-purple-500/20 text-purple-400 border border-purple-500/30',
+    };
+  }
+
+  if (name.includes('microsoft') || name.includes('natural') || name.includes('dmitry') || name.includes('svetlana')) {
+    return {
+      engine: 'microsoft',
+      label: 'Microsoft Natural',
+      badgeColor: 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30',
+    };
+  }
+
+  return {
+    engine: 'system',
+    label: voice.localService ? 'Локальный' : 'Системный',
+    badgeColor: 'bg-slate-500/15 text-slate-400',
+  };
+}
+
+// Speak using Web Speech API (speechSynthesis) with Russian / Samsung voice selection
 export function speakWordWeb(
   word: string,
   rate = 0.9,
@@ -39,7 +119,12 @@ export function speakWordWeb(
       return;
     }
 
-    window.speechSynthesis.cancel();
+    stopSpeaking();
+
+    // Workaround for Chrome / Android / Samsung TTS speech queue hanging
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
 
     const utterance = new SpeechSynthesisUtterance(word);
     utterance.lang = 'ru-RU';
@@ -47,17 +132,26 @@ export function speakWordWeb(
     utterance.pitch = 1.0;
 
     const voices = window.speechSynthesis.getVoices();
+    
     if (voiceUri) {
-      const match = voices.find((v) => v.voiceURI === voiceUri);
-      if (match) utterance.voice = match;
+      const match = voices.find((v) => v.voiceURI === voiceUri || v.name === voiceUri);
+      if (match) {
+        utterance.voice = match;
+        // On Samsung TTS, lang tag ru-RU is best
+        utterance.lang = match.lang || 'ru-RU';
+      }
     } else {
-      // Find best Russian voice (prefer natural / Google / Yuri / Milena / Pavel)
+      // Find best Russian voice: prefer Samsung if present, then Google/Natural/Russian
       const ruVoices = voices.filter((v) =>
         v.lang.toLowerCase().startsWith('ru') ||
         v.lang.toLowerCase().includes('ru-') ||
-        v.name.toLowerCase().includes('russian')
+        v.lang.toLowerCase().includes('ru_') ||
+        v.name.toLowerCase().includes('russian') ||
+        v.name.toLowerCase().includes('русск')
       );
-      const preferred = ruVoices.find((v) =>
+
+      const samsungVoice = ruVoices.find(isSamsungVoice);
+      const preferred = samsungVoice || ruVoices.find((v) =>
         v.name.toLowerCase().includes('google') ||
         v.name.toLowerCase().includes('natural') ||
         v.name.toLowerCase().includes('premium') ||
@@ -65,13 +159,31 @@ export function speakWordWeb(
         v.name.toLowerCase().includes('milena')
       ) || ruVoices[0];
 
-      if (preferred) utterance.voice = preferred;
+      if (preferred) {
+        utterance.voice = preferred;
+        utterance.lang = preferred.lang || 'ru-RU';
+      }
     }
 
-    utterance.onend = () => resolve();
-    utterance.onerror = () => resolve();
+    let isFinished = false;
+    const finish = () => {
+      if (!isFinished) {
+        isFinished = true;
+        resolve();
+      }
+    };
 
-    window.speechSynthesis.speak(utterance);
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    // Safety timeout in case Android/Samsung TTS does not fire onend on background tab
+    setTimeout(finish, 4500);
+
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      finish();
+    }
   });
 }
 
@@ -84,18 +196,35 @@ export async function pronounceRussianWord(
   await speakWordWeb(word, rate, webVoiceUri);
 }
 
-// Get list of available Russian voices in browser
+// Get list of available Russian voices in browser with Samsung priority sorting
 export function getRussianWebVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const voices = window.speechSynthesis.getVoices();
-  return voices.filter(
+  
+  const ruVoices = voices.filter(
     (v) =>
       v.lang.toLowerCase().startsWith('ru') ||
       v.lang.toLowerCase().includes('ru-') ||
       v.lang.toLowerCase().includes('ru_') ||
       v.name.toLowerCase().includes('russian') ||
-      v.name.toLowerCase().includes('русск')
+      v.name.toLowerCase().includes('русск') ||
+      (isSamsungVoice(v) && v.lang.toLowerCase().includes('ru'))
   );
+
+  // Sort: Samsung voices first, then Google / Natural, then alphabetical
+  return ruVoices.sort((a, b) => {
+    const aSamsung = isSamsungVoice(a);
+    const bSamsung = isSamsungVoice(b);
+    if (aSamsung && !bSamsung) return -1;
+    if (!aSamsung && bSamsung) return 1;
+
+    const aGoogle = a.name.toLowerCase().includes('google');
+    const bGoogle = b.name.toLowerCase().includes('google');
+    if (aGoogle && !bGoogle) return -1;
+    if (!aGoogle && bGoogle) return 1;
+
+    return a.name.localeCompare(b.name, 'ru');
+  });
 }
 
 // Audio Sound Effects (Success celebration chime, subtle mistake chime, pen click)

@@ -8,7 +8,7 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: "5mb" }));
+app.use(express.json());
 
 // Health check
 app.get("/api/health", (req, res) => {
