@@ -121,12 +121,12 @@ test('stress list has 280 exact distinct cards and valid stress positions',()=>{
 test('stress has own daily quota, midnight rollover and priority',()=>{
   const now=at('2026-11-29T23:59:00'),tomorrow=at('2026-11-30T00:00:00');
   const s=getAnkiDeckStats(STRESS_WORDS,{},undefined,now);
-  assert.equal(s.newDueToday,6);assert.ok(s.sessionQueue.includes('stress:слИвовый'));
+  assert.equal(s.newDueToday,10);assert.ok(s.sessionQueue.includes('stress:слИвовый'));
   assert.equal(stressPriority(STRESS_WORDS.find(w=>w.word==='донизу')!).taskCount,7);
   const cards:Record<string,SrsCard>={};
   for(const id of s.sessionQueue)cards[id]=answer(createInitialCard(id,now),true,now);
   assert.equal(getAnkiDeckStats(STRESS_WORDS,cards,undefined,now).newDueToday,0);
-  assert.equal(getAnkiDeckStats(STRESS_WORDS,cards,undefined,tomorrow).newDueToday,6);
+  assert.equal(getAnkiDeckStats(STRESS_WORDS,cards,undefined,tomorrow).newDueToday,10);
   assert.equal(getAnkiDeckStats(words,cards,undefined,now).newDueToday,15);
 });
 
@@ -145,9 +145,9 @@ test('stress error, independent control, persistence and combined streak',()=>{
   try{assert.equal(loadSrsCards()[w.id].history[0].written,'1');}finally{if(old)Object.defineProperty(globalThis,'localStorage',old);else Reflect.deleteProperty(globalThis,'localStorage');}
 });
 
-test('six new stress cards a day cover the list before January 18',()=>{
+test('ten new stress cards a day cover the list in 28 days',()=>{
   const cards:Record<string,SrsCard>={};
-  for(let d=0;d<51;d++){
+  for(let d=0;d<28;d++){
     const now=at(shiftDay('2026-11-29',d)+'T12:00:00');
     for(const id of getAnkiDeckStats(STRESS_WORDS,cards,undefined,now).sessionQueue)cards[id]=answer(cards[id]??createInitialCard(id,now),true,now);
   }

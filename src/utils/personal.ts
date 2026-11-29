@@ -88,7 +88,7 @@ export function getAnkiDeckStats(words:VocabularyWord[],cards:Record<string,SrsC
   const fresh=words.filter(w=>!cards[w.id]?.history.length), active=words.filter(w=>cards[w.id]?.history.length);
   const introducedToday=active.filter(w=>dayKey(new Date(cards[w.id].history[0].date))===today).length;
   const daysToCoverage=Math.max(1,daysBetween(today,COVERAGE_GOAL)+1);
-  const minimum=words[0]?.deckId==='stress'?6:15;
+  const minimum=words[0]?.deckId==='stress'?10:15;
   const newGoal=fresh.length?Math.min(fresh.length+introducedToday,Math.max(minimum,Math.ceil((fresh.length+introducedToday)/daysToCoverage))):introducedToday;
   const newWords=shuffleArray(fresh).sort((a,b)=>studyPriority(b)-studyPriority(a)).slice(0,Math.max(0,newGoal-introducedToday));
   const due=active.filter(w=>isDue(cards[w.id],now)).sort((a,b)=>Number(dayKey(new Date(cards[b.id].dueDate))<today)-Number(dayKey(new Date(cards[a.id].dueDate))<today)||cards[b.id].lapses-cards[a.id].lapses||studyPriority(b)-studyPriority(a));
