@@ -27,6 +27,9 @@ export interface SrsCard {
   lastReviewed?: string;
   isOverdue?: boolean;
   overdueDays?: number;
+  schedulerVersion?: number;
+  fsrsState?: number;
+  learningSteps?: number;
   history: Array<{
     date: string;
     quality: 1 | 2 | 3 | 4; // 1: Again (Забыл), 2: Hard (Трудно), 3: Good (Хорошо), 4: Easy (Легко)
@@ -37,6 +40,8 @@ export interface SrsCard {
     retrievability?: number;
     intervalDays?: number;
     overdueDays?: number;
+    mode?: 'daily' | 'extra' | 'dictation';
+    cycle?: string;
   }>;
 }
 
