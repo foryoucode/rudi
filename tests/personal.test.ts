@@ -31,11 +31,11 @@ test('day and quota change immediately at midnight Moscow',()=>{
   assert.equal(c.dueDate,due.toISOString());assert.equal(isDue(c,new Date(+due-1)),false);assert.equal(isDue(c,due),true);
 });
 
-test('wrong input is always Again even if graded Easy; short retry is 10 min',()=>{
+test('wrong input is Again and future daily review has no minute timer',()=>{
   const now=at('2027-01-01T23:55:00');
   const c=calculateNextReview(createInitialCard(word.id,now),4,'венегрет',undefined,now,{isCorrect:false});
   assert.equal(c.history[0].quality,1);assert.equal(c.history[0].isCorrect,false);
-  assert.equal(c.intervalDays,0);assert.equal(isDue(c,new Date(+now+9*60000)),false);assert.equal(isDue(c,new Date(+now+10*60000)),true);
+  assert.ok(c.intervalDays>=1);assert.equal(isDue(c,now),false);assert.equal(isDue(c,new Date(c.dueDate)),true);
   assert.equal(getAnkiDeckStats(words,{[word.id]:c},undefined,at('2027-01-02T00:00:00')).newDueToday,45);
 });
 
@@ -45,7 +45,7 @@ test('extra correct practice never pushes a future review',()=>{
   assert.equal(extra.dueDate,c.dueDate);assert.equal(extra.lastReviewed,c.lastReviewed);
   assert.equal(extra.history.length,2);
   const fail=answer(extra,false,new Date(+now+2000),'extra');
-  assert.equal(fail.history.at(-1)?.quality,1);assert.equal(fail.intervalDays,0);
+  assert.equal(fail.history.at(-1)?.quality,1);assert.ok(fail.intervalDays>=1);
 });
 
 test('mastery requires separate correct days and resets after error',()=>{
@@ -133,8 +133,8 @@ test('stress has own daily quota, midnight rollover and priority',()=>{
 test('stress error, independent control, persistence and combined streak',()=>{
   const w=STRESS_WORDS.find(w=>w.word==='каталог')!, now=at('2026-11-29T12:00:00');
   const wrong=calculateNextReview(createInitialCard(w.id,now),1,'1',undefined,now,{isCorrect:checkStress(w,1),mode:'dictation',cycle:'initial'});
-  assert.equal(wrong.history[0].isCorrect,false);assert.equal(wrong.intervalDays,0);
-  assert.ok(!isDue(wrong,new Date(+now+9*60000)));assert.ok(isDue(wrong,new Date(+now+10*60000)));
+  assert.equal(wrong.history[0].isCorrect,false);assert.ok(wrong.intervalDays>=1);
+  assert.ok(!isDue(wrong,now));assert.ok(isDue(wrong,new Date(wrong.dueDate)));
   const cards:Record<string,SrsCard>={[w.id]:wrong};
   for(const x of STRESS_WORDS.filter(x=>x.id!==w.id).slice(0,4))cards[x.id]=answer(createInitialCard(x.id,now),true,now);
   assert.equal(learningStats([...words,...STRESS_WORDS],cards,now).current,1);

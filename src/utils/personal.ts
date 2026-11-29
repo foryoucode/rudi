@@ -22,7 +22,7 @@ export const daysBetween = (a:string,b:string) => Math.round((Date.parse(b+'T00:
 export const shiftDay = (key:string,n:number) => new Date(Date.parse(key+'T00:00:00Z')+n*DAY).toISOString().slice(0,10);
 export const midnight = (key:string) => new Date(key+'T00:00:00+03:00');
 export const maxInterval = (key:string) => key < FIRST_GOAL || (key >= '2027-05-01' && key < FINAL_GOAL) ? 14 : 30;
-const engine = (date:Date,fuzz=true) => fsrs(generatorParameters({request_retention:0.95,maximum_interval:maxInterval(dayKey(date)),enable_fuzz:fuzz,enable_short_term:true,learning_steps:['10m'],relearning_steps:['10m']}));
+const engine = (date:Date,fuzz=true) => fsrs(generatorParameters({request_retention:0.95,maximum_interval:maxInterval(dayKey(date)),enable_fuzz:fuzz,enable_short_term:false,learning_steps:[],relearning_steps:[]}));
 export const personalSettings = (s:AppSettings):AppSettings => ({...s,desiredRetention:0.95,newCardsPerDay:15,dailyGoal:15,srsMode:'fsrs',showPlaceholderLength:false,showDefinitionHint:false});
 export function createInitialCard(wordId:string,now=new Date()):SrsCard {
   return {id:wordId,wordId,state:'new',repetitions:0,intervalDays:0,stability:0,difficulty:0,dueDate:now.toISOString(),lapses:0,history:[],schedulerVersion:5};
@@ -53,16 +53,16 @@ export function getCardCurrentRetrievability(card:SrsCard,now=new Date()) {
   return Math.round(engine(now).get_retrievability(model,new Date(dayKey(now)+'T00:00:00Z'),false)*100);
 }
 export function isDue(card:SrsCard,now=new Date()) {
-  return card.state==='new'||(card.intervalDays>0?dayKey(new Date(card.dueDate))<=dayKey(now):new Date(card.dueDate)<=now);
+  return card.state==='new'||card.intervalDays===0||dayKey(new Date(card.dueDate))<=dayKey(now);
 }
 export type Mode='daily'|'extra'|'dictation';
-export function calculateNextReview(card:SrsCard,quality:1|2|3|4,written:string,settings?:AppSettings,now=new Date(),options?:{isCorrect?:boolean;mode?:Mode;cycle?:string}):SrsCard {
+export function calculateNextReview(card:SrsCard,quality:1|2|3|4,written:string,settings?:AppSettings,now=new Date(),options?:{isCorrect?:boolean;mode?:Mode;cycle?:string;practice?:boolean}):SrsCard {
   const correct=options?.isCorrect??quality!==1;
   const grade=correct?Math.max(Rating.Hard,quality) as 2|3|4:Rating.Again;
   const mode=options?.mode??'daily';
-  const early=mode!=='daily'&&correct&&card.state!=='new'&&!isDue(card,now);
+  const early=options?.practice||(mode!=='daily'&&correct&&card.state!=='new'&&!isDue(card,now));
   const next=early?toFsrs(card,now):engine(now,settings?.enableFuzz??true).next(toFsrs(card,now),modelTime(now),grade).card;
-  const interval=early?card.intervalDays:Math.min(maxInterval(dayKey(now)),next.scheduled_days);
+  const interval=early?card.intervalDays:Math.max(1,Math.min(maxInterval(dayKey(now)),next.scheduled_days));
   let due=early?card.dueDate:new Date(+next.due-MOSCOW_OFFSET).toISOString();
   if(!early&&interval>0){
     const target=shiftDay(dayKey(now),interval);
@@ -72,6 +72,7 @@ export function calculateNextReview(card:SrsCard,quality:1|2|3|4,written:string,
     intervalDays:interval,dueDate:due,lastReviewed:early?card.lastReviewed:now.toISOString(),lapses:card.lapses+(correct?0:1),repetitions:correct?card.repetitions+1:0,
     state:early?card.state:next.state===State.Review?'review':'learning',
     history:[...card.history,{date:now.toISOString(),quality:grade,written,isCorrect:correct,mode,cycle:options?.cycle}]};
+  if(options?.practice&&!correct){result.intervalDays=1;result.dueDate=midnight(shiftDay(dayKey(now),1)).toISOString();}
   if(result.state==='review'||result.state==='graduated')result.state=isMastered(result)?'graduated':'review';
   return result;
 }
@@ -138,4 +139,4 @@ export function loadSettings(defaults:AppSettings):AppSettings{
   try{return personalSettings({...defaults,...JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)||getCookie(SETTINGS_STORAGE_KEY)||'{}')});}catch{return personalSettings(defaults);}
 }
 export function saveSettings(settings:AppSettings){try{localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(settings));}catch(e){console.error(e);}}
-export function resetSrsStorage(){localStorage.removeItem(SRS_STORAGE_KEY);deleteCookie(SRS_STORAGE_KEY);deleteCookie('vocab_anki_stats_v4');}
+export function resetSrsStorage(){localStorage.removeItem(SRS_STORAGE_KEY);localStorage.removeItem('rudi_active_session_v2');deleteCookie(SRS_STORAGE_KEY);deleteCookie('vocab_anki_stats_v4');}
