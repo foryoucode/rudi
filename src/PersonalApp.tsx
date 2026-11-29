@@ -5,7 +5,7 @@ import { priorityInfo, contexts } from './data/priority';
 import { STRESS_WORDS, VOWEL, stressMarked, stressDisplay, checkStress, stressPriority } from './data/stressWords';
 import type { AppSettings, SrsCard, VocabularyWord } from './types';
 import { KeyboardInputBox } from './components/KeyboardInputBox';
-import {createDrill,recordDrill,SESSION_KEY,type Drill} from './utils/session';
+import {createDrill,recordDrill,finishToday,resumeRounds,SESSION_KEY,type Drill} from './utils/session';
 import { pronounceRussianWord, getRussianWebVoices, stopSpeaking, playSoundEffect } from './utils/audio';
 import { calculateCharDiff, isRussianSpellingCorrect } from './utils/diff';
 import { calculateNextReview, createInitialCard, currentCycle, dayKey, daysBetween, dictationProgress, FIRST_GOAL, FINAL_GOAL, ALL_STUDY_WORDS, getAnkiDeckStats, getCardCurrentRetrievability, isMastered, learningStats, loadSettings, loadSrsCards, personalSettings, resetSrsStorage, saveSettings, saveSrsCards, shuffleArray, shiftDay, type Mode, SRS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from './utils/personal';
@@ -24,7 +24,7 @@ const panel='rudi-panel';
 const muted='rudi-muted';
 const mascotStudy='./mascot/study.webp',mascotSuccess='./mascot/success.webp';
 type Session=Drill&{mode:Mode;deck:'spelling'|'stress';cycle?:string;day:string;complete?:boolean;bonus?:boolean;nextStress?:string[]};
-type Result={written:string;correct:boolean;next:SrsCard};
+type Result={written:string;correct:boolean;next:SrsCard;beforeCard?:SrsCard;beforeSession?:Session};
 
 function Metric({label,value,sub}:{label:string;value:React.ReactNode;sub?:string}){
   return <div className="rudi-stat"><p className="text-xs">{label}</p><div className="text-2xl font-extrabold tabular-nums">{value}</div>{sub&&<p className="text-xs">{sub}</p>}</div>;
@@ -47,10 +47,11 @@ function Modal({title,children,onClose}:{title:string;children:React.ReactNode;o
   useEffect(()=>{const previous=document.body.style.overflow;document.body.style.overflow='hidden';const close=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',close);return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',close);};},[onClose]);
   return <div className="rudi-modal-backdrop" onClick={onClose}><section role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()} className="rudi-modal"><div className="flex justify-between items-center mb-5"><h2 className="text-2xl font-black">{title}</h2><button aria-label="Закрыть" onClick={onClose} className="rudi-icon-button"><X/></button></div>{children}</section></div>;
 }
-function WritingCard({word,settings,result,onSubmit,onNext,index,total,mode}:{word:VocabularyWord;settings:AppSettings;result:Result|null;onSubmit:(s:string)=>void;onNext:()=>void;index:number;total:number;mode:Mode}){
+function WritingCard({word,settings,result,onSubmit,onNext,onTypo,onExcellent,index,total,mode}:{word:VocabularyWord;settings:AppSettings;result:Result|null;onSubmit:(s:string)=>void;onNext:()=>void;onTypo:(s:string)=>void;onExcellent:()=>void;index:number;total:number;mode:Mode}){
   const [input,setInput]=useState('');
   const [playing,setPlaying]=useState(false);
   const locked=useRef(false);
+  const [correction,setCorrection]=useState<string|null>(null);
   const context=contexts[word.word];
   const speak=async(rate=settings.speechRate)=>{
     setPlaying(true);
@@ -76,13 +77,14 @@ function WritingCard({word,settings,result,onSubmit,onNext,index,total,mode}:{wo
       {word.difficultLetters&&<p className="text-sm mt-2">{word.difficultLetters}</p>}
     </div>
     {!result.correct&&<div className="text-center"><p className={muted}>Твой ответ: {result.written||'—'}</p><div className="flex flex-wrap justify-center gap-1 mt-2">{calculateCharDiff(result.written,word.word).map((c,i)=><span key={i} className={'rounded px-1.5 py-1 font-mono text-lg '+(c.status==='correct'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800')}>{c.char}</span>)}</div><p className={muted+' mt-3'}>Посмотри на правильное написание. Повторим в этой сессии.</p></div>}
+    {!result.correct&&result.beforeSession&&(correction===null?<button className={secondary} onClick={()=>setCorrection(result.written)}>Это опечатка — исправить</button>:<div className="space-y-2"><label className="rudi-muted" htmlFor="typo-correction">Напиши слово полностью правильно:</label><input id="typo-correction" autoComplete="off" autoCorrect="off" spellCheck={false} value={correction} onChange={e=>setCorrection(e.target.value)} className="w-full rounded-xl border p-3 bg-transparent"/><button className={secondary+' w-full'} disabled={!isRussianSpellingCorrect(correction,word.word)} onClick={()=>{onTypo(correction);setCorrection(null);}}>Я написал правильно — засчитать</button></div>)}
     <p className={muted+' text-center'}>Слово закроется после двух правильных ответов подряд.</p>
-    <div className="rudi-action-row"><button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
+    <div className="rudi-action-row">{result.correct&&<button className={secondary} onClick={onExcellent}>Знаю отлично — больше не повторять сегодня</button>}<button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
     </>}
   </section>;
 }
 
-export function StressCard({word,settings,result,onSubmit,onNext,index,total,mode}:{word:VocabularyWord;settings:AppSettings;result:Result|null;onSubmit:(s:string)=>void;onNext:()=>void;index:number;total:number;mode:Mode}){
+export function StressCard({word,settings,result,onSubmit,onNext,onExcellent,index,total,mode}:{word:VocabularyWord;settings:AppSettings;result:Result|null;onSubmit:(s:string)=>void;onNext:()=>void;onExcellent?:()=>void;index:number;total:number;mode:Mode}){
   const lock=useRef(false);
   const selected=result&&result.written!==''?Number(result.written):-1;
   const letters=Array.from(result?word.word:stressDisplay(word));
@@ -107,7 +109,7 @@ export function StressCard({word,settings,result,onSubmit,onNext,index,total,mod
       {result.correct&&<img className="rudi-success-mascot" src={mascotSuccess} alt="" />}
       <div className={'rudi-feedback '+(result.correct?'':'is-wrong')}><p className="flex justify-center items-center gap-2 font-black text-xl">{result.correct?<Check/>:<X/>}{result.correct?'Правильно!':'Запомни правильный ответ'}</p><p className="font-black text-2xl mt-1">{stressMarked(word)}</p><p className="text-sm">{result.correct?'Ответ сохранён':'Ошибка сохранена · повторим в этой сессии'}</p></div>
       <div className="rudi-action-row"><button className="rudi-link flex justify-center items-center gap-2" onClick={speak}><Volume2 size={18}/> Прослушать произношение</button>
-      <button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
+      {result.correct&&onExcellent&&<button className={secondary} onClick={onExcellent}>Знаю отлично — больше не повторять сегодня</button>}<button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
     </>}
   </section>;
 }
@@ -159,7 +161,7 @@ export default function PersonalApp(){
   const updateSettings=(patch:Partial<AppSettings>)=>{const s=personalSettings({...settings,...patch});setSettings(s);saveSettings(s);};
   useEffect(()=>{if(!session)return;try{if(session.complete)localStorage.removeItem(SESSION_KEY);else localStorage.setItem(SESSION_KEY,JSON.stringify({session,result}));}catch{setNotice('Не удалось сохранить сессию.');}},[session,result]);
   const start=(mode:Mode,ids:string[],cycleId?:string,bonus=false,nextStress?:string[])=>{
-    try{const raw=localStorage.getItem(SESSION_KEY);if(raw){const saved=JSON.parse(raw);if(saved.session?.ids?.length&&!saved.session.complete){setSession(saved.session);setResult(saved.result);submitGuard.current=!!saved.result;setModal(null);window.scrollTo(0,0);return;}}}catch{}
+    try{const raw=localStorage.getItem(SESSION_KEY);if(raw){const saved=JSON.parse(raw);if(saved.session?.ids?.length&&!saved.session.complete){setSession(resumeRounds(saved.session,!!saved.result));if(saved.result?.beforeSession)saved.result.beforeSession=resumeRounds(saved.result.beforeSession,false);setResult(saved.result);submitGuard.current=!!saved.result;setModal(null);window.scrollTo(0,0);return;}}}catch{}
     if(!ids.length)return;stopSpeaking();submitGuard.current=false;setResult(null);setNotice('');setSession({...createDrill(ids),mode,deck:byId.get(ids[0])?.deckId==='stress'?'stress':'spelling',cycle:cycleId,day:dayKey(),bonus,nextStress});setModal(null);window.scrollTo(0,0);
   };
   const dailyStart=()=>{const fresh=getAnkiDeckStats(words,cards,settings,new Date());start('daily',fresh.sessionQueue);};
@@ -181,16 +183,30 @@ export default function PersonalApp(){
     const word=byId.get(session.ids[session.index])!;submitGuard.current=true;
     const time=new Date(),correct=word.deckId==='stress'?written!==''&&checkStress(word,Number(written)):isRussianSpellingCorrect(written,word.word);
     const practice=session.ids.slice(0,session.index).includes(word.id);
-    const next=calculateNextReview(cards[word.id]||createInitialCard(word.id,time),correct?3:1,written,settings,time,{isCorrect:correct,mode:session.mode,cycle:session.cycle,practice});
+    const beforeCard=cards[word.id]||createInitialCard(word.id,time);
+    const next=calculateNextReview(beforeCard,correct?3:1,written,settings,time,{isCorrect:correct,mode:session.mode,cycle:session.cycle,practice});
     const updated={...cards,[word.id]:next};setCards(updated);
     if(!saveSrsCards(updated))setNotice('Не удалось записать прогресс на диск. Скачай резервную копию в настройках!');
-    setSession(s=>s?recordDrill(s,correct) as Session:s);setResult({written,correct,next});setNow(time);
+    setSession(s=>s?recordDrill(s,correct) as Session:s);setResult({written,correct,next,beforeCard,beforeSession:session});setNow(time);
     if(settings.soundEffects)playSoundEffect(correct?'success':'error');
   };
-  const next=()=>{
-    if(!session||!result)return;
-    if(session.index+1>=session.ids.length){localStorage.removeItem(SESSION_KEY);setSession({...session,complete:true});setResult(null);return;}
-    submitGuard.current=false;setResult(null);setSession({...session,index:session.index+1});window.scrollTo(0,0);
+  const advanceSession=(s:Session)=>{
+    if(s.index+1>=s.ids.length){localStorage.removeItem(SESSION_KEY);setSession({...s,complete:true});setResult(null);return;}
+    submitGuard.current=false;setResult(null);setSession({...s,index:s.index+1});window.scrollTo(0,0);
+  };
+  const next=()=>{if(session&&result)advanceSession(session);};
+  const excellent=()=>{if(session&&result?.correct)advanceSession(finishToday(session) as Session);};
+  const correctTypo=(written:string)=>{
+    if(!result?.beforeSession||!result.beforeCard)return;
+    const original=result.beforeSession,w=byId.get(original.ids[original.index])!;
+    if(!isRussianSpellingCorrect(written,w.word))return;
+    const time=new Date(result.next.history.at(-1)!.date);
+    const fixed=calculateNextReview(result.beforeCard,3,written,settings,time,{isCorrect:true,mode:original.mode,cycle:original.cycle,practice:original.ids.slice(0,original.index).includes(w.id)});
+    const updated={...cards,[w.id]:fixed};setCards(updated);
+    if(!saveSrsCards(updated))setNotice('Не удалось сохранить исправление.');
+    setSession(recordDrill(original,true) as Session);
+    setResult({...result,written,correct:true,next:fixed});
+    if(settings.soundEffects)playSoundEffect('success');
   };
   const leave=()=>{stopSpeaking();setSession(null);setResult(null);setNow(new Date());window.scrollTo(0,0);};
   const backup=()=>{
@@ -225,8 +241,8 @@ export default function PersonalApp(){
     <main className={'rudi-frame '+(session?'rudi-session-main':'rudi-main')}>
       {session&&!session.complete&&<p className="rudi-muted text-center text-xs">Закрыто: {session.completed.length} / {new Set(session.ids).size} · серия этой карточки: {session.streaks[session.ids[session.index]]??0} / 2</p>}
       {notice&&<div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-3 text-sm flex gap-2"><AlertTriangle size={20}/>{notice}<button className="ml-auto" onClick={()=>setNotice('')}><X size={18}/></button></div>}
-      {word&&session?(session.deck==='stress'?<StressCard key={session.ids[session.index]+'-'+session.index} word={word} settings={settings} result={result} onSubmit={answer} onNext={next} index={session.index} total={session.ids.length} mode={session.mode}/>:<WritingCard key={session.ids[session.index]+'-'+session.index} word={word} settings={settings} result={result} onSubmit={answer} onNext={next} index={session.index} total={session.ids.length} mode={session.mode}/>):
-      session?.complete?<section className={panel+' text-center space-y-4 mt-4'}><img src={mascotSuccess} alt="" className="w-36 h-36 object-contain mx-auto"/><h2 className="text-2xl font-black">Раздел закрыт!</h2><p className={muted}>{session.completed.length} карточек · каждая отвечена правильно два раза подряд</p><div className="grid grid-cols-2 gap-2"><Metric label="Всего ответов" value={session.attempts}/><Metric label="Ошибок" value={session.attempts-session.correct}/></div>
+      {word&&session?(session.deck==='stress'?<StressCard key={session.ids[session.index]+'-'+session.index} word={word} settings={settings} result={result} onSubmit={answer} onNext={next} onExcellent={excellent} index={session.index} total={session.ids.length} mode={session.mode}/>:<WritingCard key={session.ids[session.index]+'-'+session.index} word={word} settings={settings} result={result} onSubmit={answer} onNext={next} onTypo={correctTypo} onExcellent={excellent} index={session.index} total={session.ids.length} mode={session.mode}/>):
+      session?.complete?<section className={panel+' text-center space-y-4 mt-4'}><img src={mascotSuccess} alt="" className="w-36 h-36 object-contain mx-auto"/><h2 className="text-2xl font-black">Раздел закрыт!</h2><p className={muted}>{session.completed.length} карточек · отработаны или отмечены «Знаю отлично»</p><div className="grid grid-cols-2 gap-2"><Metric label="Всего ответов" value={session.attempts}/><Metric label="Ошибок" value={session.attempts-session.correct}/></div>
       {session.deck==='spelling'&&(session.bonus?!!session.nextStress?.length:stressStats.totalDueToday>0)&&<button className={primary+' w-full'} onClick={()=>session.bonus?start('daily',session.nextStress!,undefined,true):stressStart()}>Далее — ударения</button>}
       {((session.deck==='stress')||(session.deck==='spelling'&&!(session.bonus?session.nextStress?.length:stressStats.totalDueToday)))&&(stats.newWordsTotal>0||stressStats.newWordsTotal>0)&&<button className={primary+' w-full'} onClick={bonusStart}>Дополнительная смена · 15 слов + 6 ударений</button>}
       <button className={secondary+' w-full'} onClick={leave}>На главную</button></section>:
