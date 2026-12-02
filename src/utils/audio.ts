@@ -2,6 +2,7 @@
 // Supports Samsung Text-to-Speech (Samsung TTS), Google TTS, and browser Web Speech API
 
 let audioCtx: AudioContext | null = null;
+let cancelSpeech: (() => void) | undefined;
 
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
@@ -23,6 +24,7 @@ export const SAMPLE_PHRASES = [
 
 // Cancel any active speech synthesis
 export function stopSpeaking(): void {
+  cancelSpeech?.();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
@@ -107,82 +109,95 @@ export function getVoiceEngineInfo(voice: SpeechSynthesisVoice): {
   };
 }
 
-// Speak using Web Speech API (speechSynthesis) with Russian / Samsung voice selection
+export type SpeechResult = { status: 'played' | 'cancelled' | 'error'; error?: string; voice?: string; fallback?: boolean };
+
+export function speechMessage(result: SpeechResult): string {
+  if (result.status !== 'error') return '';
+  if (result.error === 'not-allowed') return 'Браузер не разрешил озвучку. Нажми на динамик ещё раз и проверь, разрешён ли звук для сайта.';
+  if (result.error === 'language-unavailable' || result.error === 'voice-unavailable') return 'Русский голос недоступен. Проверь голос в настройках сайта и наличие русского голоса на устройстве.';
+  if (result.error === 'unsupported') return 'Этот браузер не поддерживает озвучку. Открой сайт в другом браузере.';
+  return 'Озвучка не запустилась. Нажми на динамик ещё раз. Если тишина осталась, проверь громкость, звук для сайта и другой голос в настройках.';
+}
+
+// Keep the utterance alive, wait for late voices, and report failures instead of hiding them.
 export function speakWordWeb(
   word: string,
   rate = 0.9,
   voiceUri?: string
-): Promise<void> {
+): Promise<SpeechResult> {
   return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      resolve();
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+      resolve({ status: 'error', error: 'unsupported' });
       return;
     }
-
     stopSpeaking();
-
-    // Workaround for Chrome / Android / Samsung TTS speech queue hanging
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-    }
-
-    const utterance = new SpeechSynthesisUtterance(word);
-    utterance.lang = 'ru-RU';
-    utterance.rate = Math.max(0.5, Math.min(rate, 1.3));
-    utterance.pitch = 1.0;
-
-    const voices = window.speechSynthesis.getVoices();
-    
-    if (voiceUri) {
-      const match = voices.find((v) => v.voiceURI === voiceUri || v.name === voiceUri);
-      if (match) {
-        utterance.voice = match;
-        // On Samsung TTS, lang tag ru-RU is best
-        utterance.lang = match.lang || 'ru-RU';
-      }
-    } else {
-      // Find best Russian voice: prefer Samsung if present, then Google/Natural/Russian
-      const ruVoices = voices.filter((v) =>
-        v.lang.toLowerCase().startsWith('ru') ||
-        v.lang.toLowerCase().includes('ru-') ||
-        v.lang.toLowerCase().includes('ru_') ||
-        v.name.toLowerCase().includes('russian') ||
-        v.name.toLowerCase().includes('русск')
-      );
-
-      const samsungVoice = ruVoices.find(isSamsungVoice);
-      const preferred = samsungVoice || ruVoices.find((v) =>
-        v.name.toLowerCase().includes('google') ||
-        v.name.toLowerCase().includes('natural') ||
-        v.name.toLowerCase().includes('premium') ||
-        v.name.toLowerCase().includes('yuri') ||
-        v.name.toLowerCase().includes('milena')
-      ) || ruVoices[0];
-
-      if (preferred) {
-        utterance.voice = preferred;
-        utterance.lang = preferred.lang || 'ru-RU';
-      }
-    }
-
-    let isFinished = false;
-    const finish = () => {
-      if (!isFinished) {
-        isFinished = true;
-        resolve();
-      }
+    const synth = window.speechSynthesis;
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let utterance: SpeechSynthesisUtterance | undefined;
+    const detach = () => {
+      clearTimeout(timer);
+      if (utterance) { utterance.onend = null; utterance.onerror = null; utterance.onstart = null; }
     };
-
-    utterance.onend = finish;
-    utterance.onerror = finish;
-
-    // Safety timeout in case Android/Samsung TTS does not fire onend on background tab
-    setTimeout(finish, 4500);
-
-    try {
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      finish();
+    const finish = (result: SpeechResult) => {
+      if (finished) return;
+      finished = true;
+      detach();
+      synth.removeEventListener('voiceschanged', onVoicesChanged);
+      if (cancelSpeech === cancel) cancelSpeech = undefined;
+      utterance = undefined;
+      resolve(result);
+    };
+    const cancel = () => finish({ status: 'cancelled' });
+    cancelSpeech = cancel;
+    const run = (voice?: SpeechSynthesisVoice, fallback = false) => {
+      if (finished) return;
+      detach();
+      let started = false;
+      utterance = new SpeechSynthesisUtterance(word);
+      utterance.lang = voice?.lang || 'ru-RU';
+      if (voice) utterance.voice = voice;
+      utterance.rate = Math.max(0.5, Math.min(Number.isFinite(rate) ? rate : 0.9, 1.3));
+      utterance.pitch = 1;
+      utterance.volume = 1;
+      const fail = (error: string) => {
+        if (finished) return;
+        if (error === 'canceled' || error === 'interrupted') { finish({ status: 'cancelled' }); return; }
+        // A remote voice may fail offline. Try a different Russian voice once.
+        const alternatives = getRussianWebVoices().filter(v => v.voiceURI !== voice?.voiceURI);
+        const backup = alternatives.find(v => v.localService) || alternatives[0];
+        detach();
+        try { synth.cancel(); } catch {}
+        if (!fallback && !started && backup && error !== 'not-allowed') {
+          timer = setTimeout(() => run(backup, true), 50);
+        } else finish({ status: 'error', error });
+      };
+      utterance.onstart = () => {
+        started = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => fail('timeout'), Math.max(15000, word.length * 300 / utterance!.rate));
+      };
+      utterance.onend = () => finish({ status: 'played', voice: voice?.name, fallback });
+      utterance.onerror = event => fail(event.error);
+      timer = setTimeout(() => fail('timeout'), 5000);
+      try {
+        if (synth.paused) synth.resume();
+        synth.speak(utterance);
+      } catch { fail('synthesis-failed'); }
+    };
+    const voicesReady = () => {
+      synth.removeEventListener('voiceschanged', onVoicesChanged);
+      clearTimeout(timer);
+      const voices = getRussianWebVoices();
+      // Saved voice names/URIs can disappear after a browser or system update.
+      const preferred = voices.find(v => v.voiceURI === voiceUri || v.name === voiceUri) || voices[0];
+      run(preferred);
+    };
+    const onVoicesChanged = () => { if (getRussianWebVoices().length) voicesReady(); };
+    if (getRussianWebVoices().length) voicesReady();
+    else {
+      synth.addEventListener('voiceschanged', onVoicesChanged);
+      timer = setTimeout(voicesReady, 1500);
     }
   });
 }
@@ -192,8 +207,8 @@ export async function pronounceRussianWord(
   word: string,
   rate = 0.9,
   webVoiceUri?: string
-): Promise<void> {
-  await speakWordWeb(word, rate, webVoiceUri);
+): Promise<SpeechResult> {
+  return speakWordWeb(word, rate, webVoiceUri);
 }
 
 // Get list of available Russian voices in browser with Samsung priority sorting

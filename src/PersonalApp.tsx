@@ -6,7 +6,7 @@ import { STRESS_WORDS, VOWEL, stressMarked, stressDisplay, checkStress, stressPr
 import type { AppSettings, SrsCard, VocabularyWord } from './types';
 import { KeyboardInputBox } from './components/KeyboardInputBox';
 import {createDrill,recordDrill,finishToday,resumeRounds,SESSION_KEY,type Drill} from './utils/session';
-import { pronounceRussianWord, getRussianWebVoices, stopSpeaking, playSoundEffect } from './utils/audio';
+import { pronounceRussianWord, getRussianWebVoices, stopSpeaking, playSoundEffect, speechMessage } from './utils/audio';
 import { calculateCharDiff, isRussianSpellingCorrect } from './utils/diff';
 import { calculateNextReview, createInitialCard, currentCycle, dayKey, daysBetween, dictationProgress, FIRST_GOAL, FINAL_GOAL, ALL_STUDY_WORDS, getAnkiDeckStats, getCardCurrentRetrievability, isMastered, learningStats, loadSettings, loadSrsCards, personalSettings, resetSrsStorage, saveSettings, saveSrsCards, shuffleArray, shiftDay, type Mode, SRS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from './utils/personal';
 
@@ -51,11 +51,13 @@ function WritingCard({word,settings,result,onSubmit,onNext,onTypo,onExcellent,in
   const [input,setInput]=useState('');
   const [playing,setPlaying]=useState(false);
   const locked=useRef(false);
-  const [correction,setCorrection]=useState<string|null>(null);
+  const [audioMessage,setAudioMessage]=useState('');
   const context=contexts[word.word];
   const speak=async(rate=settings.speechRate)=>{
     setPlaying(true);
-    await pronounceRussianWord(context||word.word,rate,settings.selectedWebVoice);
+    setAudioMessage('');
+    const playback=await pronounceRussianWord(context||word.word,rate,settings.selectedWebVoice);
+    setAudioMessage(speechMessage(playback));
     setPlaying(false);
   };
   useEffect(()=>{ if(settings.autoPlayAudio){const t=window.setTimeout(()=>void speak(),150);return()=>{clearTimeout(t);stopSpeaking();};} return()=>stopSpeaking(); },[word.id]);
@@ -67,6 +69,7 @@ function WritingCard({word,settings,result,onSubmit,onNext,onTypo,onExcellent,in
     <Progress value={index+(result?1:0)} total={total}/>
     <div className="rudi-exercise-label"><span className="rudi-deck-icon"><BookOpen size={23}/></span> Словарные слова</div>
     {!result?<><div className="rudi-prompt"><h2>Запиши услышанное слово</h2><button onClick={()=>void speak()} disabled={playing} aria-label="Прослушать слово" className="rudi-speaker"><Volume2 size={49}/></button><button className="rudi-link" onClick={()=>void speak(0.7)}>Медленнее · 0,7×</button>{context&&<p className={muted+' text-center'}>Запиши главное словарное слово из фразы.</p>}</div>
+    {audioMessage&&<p role="status" className={muted+' text-center'}>{audioMessage}</p>}
     <KeyboardInputBox value={input} onChange={setInput} onSubmit={()=>{if(input.trim())submit(input);}} theme={settings.theme==='dark'?'dark':'paper'}/>
     <div className="rudi-action-row"><button className={primary} disabled={!input.trim()} onClick={()=>submit(input)}>Проверить</button>
     <button className="rudi-link" onClick={()=>submit('')}>Не знаю / пропустить</button></div></>:<>
@@ -77,7 +80,7 @@ function WritingCard({word,settings,result,onSubmit,onNext,onTypo,onExcellent,in
       {word.difficultLetters&&<p className="text-sm mt-2">{word.difficultLetters}</p>}
     </div>
     {!result.correct&&<div className="text-center"><p className={muted}>Твой ответ: {result.written||'—'}</p><div className="flex flex-wrap justify-center gap-1 mt-2">{calculateCharDiff(result.written,word.word).map((c,i)=><span key={i} className={'rounded px-1.5 py-1 font-mono text-lg '+(c.status==='correct'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800')}>{c.char}</span>)}</div><p className={muted+' mt-3'}>Посмотри на правильное написание. Повторим в этой сессии.</p></div>}
-    {!result.correct&&result.beforeSession&&(correction===null?<button className={secondary} onClick={()=>setCorrection(result.written)}>Это опечатка — исправить</button>:<div className="space-y-2"><label className="rudi-muted" htmlFor="typo-correction">Напиши слово полностью правильно:</label><input id="typo-correction" autoComplete="off" autoCorrect="off" spellCheck={false} value={correction} onChange={e=>setCorrection(e.target.value)} className="w-full rounded-xl border p-3 bg-transparent"/><button className={secondary+' w-full'} disabled={!isRussianSpellingCorrect(correction,word.word)} onClick={()=>{onTypo(correction);setCorrection(null);}}>Я написал правильно — засчитать</button></div>)}
+    {!result.correct&&result.beforeSession&&<button className={secondary} onClick={()=>onTypo(word.word)}>Я написал правильно — это опечатка</button>}
     <p className={muted+' text-center'}>Слово закроется после двух правильных ответов подряд.</p>
     <div className="rudi-action-row">{result.correct&&<button className={secondary} onClick={onExcellent}>Знаю отлично — больше не повторять сегодня</button>}<button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
     </>}
@@ -86,12 +89,14 @@ function WritingCard({word,settings,result,onSubmit,onNext,onTypo,onExcellent,in
 
 export function StressCard({word,settings,result,onSubmit,onNext,onExcellent,index,total,mode}:{word:VocabularyWord;settings:AppSettings;result:Result|null;onSubmit:(s:string)=>void;onNext:()=>void;onExcellent?:()=>void;index:number;total:number;mode:Mode}){
   const lock=useRef(false);
+  const [audioMessage,setAudioMessage]=useState('');
   const selected=result&&result.written!==''?Number(result.written):-1;
   const letters=Array.from(result?word.word:stressDisplay(word));
   const columns=letters.length<=8?letters.length:Math.ceil(letters.length/Math.ceil(letters.length/8));
   const smallColumns=letters.length<=7?letters.length:Math.ceil(letters.length/Math.ceil(letters.length/7));
   const choose=(i:number)=>{if(lock.current||result)return;lock.current=true;onSubmit(String(i));};
-  const speak=()=>void pronounceRussianWord(word.id==='stress:Отзыв'?'Отзыв о книге.':word.id==='stress:отзЫв'?'Отзыв посла из страны.':word.word,settings.speechRate,settings.selectedWebVoice);
+  const speak=async()=>{setAudioMessage('');const playback=await pronounceRussianWord(word.id==='stress:Отзыв'?'Отзыв о книге.':word.id==='stress:отзЫв'?'Отзыв посла из страны.':word.word,settings.speechRate,settings.selectedWebVoice);setAudioMessage(speechMessage(playback));};
+  useEffect(()=>()=>stopSpeaking(),[]);
   useEffect(()=>{
     const listener=(e:KeyboardEvent)=>{if(e.key==='Enter'&&result&&!e.repeat){e.preventDefault();onNext();}};
     window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener);
@@ -108,7 +113,8 @@ export function StressCard({word,settings,result,onSubmit,onNext,onExcellent,ind
     {!result?<div className="rudi-action-row"><p className={muted+' text-center'}>Нажми на нужную букву. Ё до ответа показана как Е.</p><button className="rudi-link" onClick={()=>{if(!lock.current){lock.current=true;onSubmit('');}}}>Не знаю / пропустить</button></div>:<>
       {result.correct&&<img className="rudi-success-mascot" src={mascotSuccess} alt="" />}
       <div className={'rudi-feedback '+(result.correct?'':'is-wrong')}><p className="flex justify-center items-center gap-2 font-black text-xl">{result.correct?<Check/>:<X/>}{result.correct?'Правильно!':'Запомни правильный ответ'}</p><p className="font-black text-2xl mt-1">{stressMarked(word)}</p><p className="text-sm">{result.correct?'Ответ сохранён':'Ошибка сохранена · повторим в этой сессии'}</p></div>
-      <div className="rudi-action-row"><button className="rudi-link flex justify-center items-center gap-2" onClick={speak}><Volume2 size={18}/> Прослушать произношение</button>
+      {audioMessage&&<p role="status" className={muted+' text-center'}>{audioMessage}</p>}
+      <div className="rudi-action-row"><button className="rudi-link flex justify-center items-center gap-2" onClick={()=>void speak()}><Volume2 size={18}/> Прослушать произношение</button>
       {result.correct&&onExcellent&&<button className={secondary} onClick={onExcellent}>Знаю отлично — больше не повторять сегодня</button>}<button className={primary} autoFocus onClick={onNext}>Дальше <ChevronRight size={20}/></button></div>
     </>}
   </section>;
@@ -123,6 +129,7 @@ export default function PersonalApp(){
   const [modal,setModal]=useState<'stats'|'settings'|null>(null);
   const [notice,setNotice]=useState('');
   const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
+  const [voiceTest,setVoiceTest]=useState('');
   const [search,setSearch]=useState('');
   const submitGuard=useRef(false);
   const inputFile=useRef<HTMLInputElement>(null);
@@ -289,8 +296,11 @@ export default function PersonalApp(){
     </Modal>}
     {modal==='settings'&&<Modal title="Настройки" onClose={()=>setModal(null)}><div className="space-y-4"><div className="rounded-xl bg-indigo-50 dark:bg-indigo-950 p-4 text-sm"><b>Персональный план зафиксирован</b><p className="mt-1">15+ новых слов и 10+ ударений в день · FSRS 95% · 1 февраля и 1 июня · календарь МСК.</p></div>
       <div className="space-y-2"><h3 className="font-black">Оформление</h3><div className="grid grid-cols-2 gap-3"><button className={dark?secondary:primary} aria-pressed={!dark} onClick={()=>updateSettings({theme:'paper'})}><Sun size={18}/> Светлая</button><button className={dark?primary:secondary} aria-pressed={dark} onClick={()=>updateSettings({theme:'dark'})}><Moon size={18}/> Тёмная</button></div></div>
-      <label className="block text-sm font-semibold">Голос<select className="block w-full border rounded-xl p-3 mt-1 bg-white dark:bg-slate-900 dark:border-slate-700" value={settings.selectedWebVoice} onChange={e=>updateSettings({selectedWebVoice:e.target.value})}><option value="">Автоматический русский голос</option>{voices.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label>
-      <button className={secondary+' w-full'} onClick={()=>void pronounceRussianWord('Винегрет, пассажир, привилегия.',settings.speechRate,settings.selectedWebVoice)}><Volume2 size={18}/> Проверить голос</button>
+      <label className="block text-sm font-semibold">Голос<select className="block w-full border rounded-xl p-3 mt-1 bg-white dark:bg-slate-900 dark:border-slate-700" value={voices.some(v=>v.voiceURI===settings.selectedWebVoice)?settings.selectedWebVoice:''} onChange={e=>{stopSpeaking();setVoiceTest('');updateSettings({selectedWebVoice:e.target.value});}}><option value="">Автоматический русский голос</option>{voices.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name}{v.localService?' · на устройстве':' · онлайн'}</option>)}</select></label>
+      <p className={muted}>{voices.length?`Русских голосов доступно: ${voices.length}. Прослушай варианты и выбери приятный.`:'Браузер пока не предоставил русский голос. Нажми «Проверить голос»; если голосов нет, проверь русский голос в настройках устройства.'}</p>
+      {settings.selectedWebVoice&&!voices.some(v=>v.voiceURI===settings.selectedWebVoice)&&<p className={muted}>Прежний голос недоступен — используем автоматический выбор.</p>}
+      <button className={secondary+' w-full'} onClick={async()=>{setVoiceTest('Проверяем голос…');const playback=await pronounceRussianWord('Винегрет, пассажир, привилегия.',settings.speechRate,settings.selectedWebVoice);setVoiceTest(speechMessage(playback)||(playback.status==='played'?`Воспроизведение завершено${playback.voice?' · '+playback.voice:''}${playback.fallback?' · запасной голос':''}. Если не слышно, проверь громкость и звук для сайта.`:''));}}><Volume2 size={18}/> Проверить голос</button>
+      {voiceTest&&<p role="status" className={muted}>{voiceTest}</p>}
       <label className="block text-sm font-semibold">Скорость · {settings.speechRate.toFixed(1)}×<input className="block w-full mt-2" type="range" min="0.5" max="1.3" step="0.1" value={settings.speechRate} onChange={e=>updateSettings({speechRate:Number(e.target.value)})}/></label>
       <label className="flex items-center justify-between">Автоозвучка<input type="checkbox" checked={settings.autoPlayAudio} onChange={e=>updateSettings({autoPlayAudio:e.target.checked})}/></label><label className="flex items-center justify-between">Звуки ответа<input type="checkbox" checked={settings.soundEffects} onChange={e=>updateSettings({soundEffects:e.target.checked})}/></label>
       <p className={muted}>Прогресс хранится в этом браузере. Раз в неделю сохраняй копию, особенно перед обновлением сайта или сменой устройства.</p>
